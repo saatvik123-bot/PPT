@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Slide Deck — Converted</title>
+<style>
+  :root{--bg:#0f1724;--fg:#eef6ff;--muted:#9aa4b2;--accent:#7c5cff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#07101a,#0b1320);color:var(--fg);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .viewer{width:100%;max-width:1200px;background:rgba(255,255,255,0.02);border-radius:12px;padding:14px;border:1px solid rgba(255,255,255,0.04);box-shadow:0 12px 40px rgba(2,6,23,0.6)}
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  .title{font-weight:700}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);color:inherit;padding:8px 12px;border-radius:10px;cursor:pointer}
+  .stage{display:grid;grid-template-columns: 1fr 320px;gap:12px;align-items:start}
+  .slide-wrap{background:#041020;border-radius:10px;padding:8px;border:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;min-height:420px}
+  .slide-wrap img{max-width:100%;height:auto;border-radius:6px;display:block}
+  .sidebar{background:linear-gradient(180deg,rgba(255,255,255,0.015),transparent);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .thumbs img{width:72px;height:48px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer}
+  .thumbs img.active{border-color:var(--accent)}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+  textarea{width:100%;height:160px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--fg);padding:8px;resize:vertical}
+  @media (max-width:980px){ .stage{grid-template-columns:1fr} .sidebar{order:2} }
+</style>
+</head>
+<body>
+  <div class="viewer" id="viewer" aria-live="polite">
+    <div class="topbar">
+      <div>
+        <div class="title">Converted Slide Deck</div>
+        <div style="color:var(--muted);font-size:13px">Keyboard: ← → to navigate • P to present • / to focus notes</div>
+      </div>
+      <div class="controls" role="toolbar" aria-label="Slide controls">
+        <button id="prev" title="Previous slide">◀ Prev</button>
+        <button id="next" title="Next slide">Next ▶</button>
+        <button id="present" title="Enter presentation mode">Present ⤢</button>
+        <button id="download-html" title="Download HTML snapshot">Download HTML</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div>
+        <div class="slide-wrap" id="stage" role="region" aria-label="Slide">
+          <!-- Slide image inserted here -->
+          <img id="slideImg" alt="Slide 1" src="" />
+        </div>
+
+        <div class="thumbs" id="thumbs" aria-hidden="false"></div>
+      </div>
+
+      <aside class="sidebar" aria-label="Speaker notes & info">
+        <div style="font-weight:700;margin-bottom:8px">Speaker notes</div>
+        <textarea id="notes" placeholder="Speaker notes for the current slide (editable)"></textarea>
+
+        <div style="margin-top:10px;font-size:13px;color:var(--muted)">
+          <div><strong id="pageno">Slide 1 / 1</strong></div>
+          <div style="margin-top:8px">Tip: export your slides from Canva as PNG/JPG named <code>slide-1.png</code>, <code>slide-2.png</code>, … and put them next to this file.</div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="footer">
+      <div id="status">Waiting for slide images — if you exported slides as slide-1.png, slide-2.png, etc. they will show automatically.</div>
+      <div style="display:flex;gap:8px">
+        <button id="print">Print / Export PDF</button>
+        <button id="upload">Upload assets</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // --- CONFIG ---
+  // If you exported slides as slide-1.png, slide-2.png... set how many slides you have:
+  const expectedSlides = 6; // <-- change to the number of slides you exported
+  // Optional: default speaker notes (index starting at 0)
+  const defaultNotes = [
+    "Notes for slide 1",
+    "Notes for slide 2",
+    "Notes for slide 3",
+    "Notes for slide 4",
+    "Notes for slide 5",
+    "Notes for slide 6"
+  ];
+  // ----------------
+
+  const slideImg = document.getElementById('slideImg');
+  const thumbsEl = document.getElementById('thumbs');
+  const notesEl = document.getElementById('notes');
+  const pagenoEl = document.getElementById('pageno');
+  const statusEl = document.getElementById('status');
+
+  let slides = []; // will be populated with file names
+  for(let i=1;i<=expectedSlides;i++){
+    slides.push(`slide-${i}.png`); // convention: slide-1.png, slide-2.png...
+  }
+
+  let current = 0;
+
+  // render thumbnails and initial image
+  function buildUI(){
+    thumbsEl.innerHTML = '';
+    slides.forEach((src, i) => {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = `Slide ${i+1}`;
+      img.loading = 'lazy';
+      img.dataset.index = i;
+      img.addEventListener('click', ()=> showSlide(i));
+      if(i===current) img.classList.add('active');
+      thumbsEl.appendChild(img);
+    });
+    showSlide(0);
+    statusEl.textContent = `Loaded ${slides.length} slide placeholders (change expectedSlides if different).`;
+  }
+
+  function showSlide(i){
+    i = Math.max(0, Math.min(slides.length-1, i));
+    current = i;
+    slideImg.src = slides[i];
+    slideImg.alt = `Slide ${i+1}`;
+    // highlight thumb
+    [...thumbsEl.children].forEach(t=> t.classList.toggle('active', Number(t.dataset.index)===i));
+    // set notes
+    notesEl.value = defaultNotes[i] || '';
+    pagenoEl.textContent = `Slide ${i+1} / ${slides.length}`;
+  }
+
+  document.getElementById('prev').addEventListener('click', ()=> showSlide(current-1));
+  document.getElementById('next').addEventListener('click', ()=> showSlide(current+1));
+  document.getElementById('print').addEventListener('click', ()=> window.print());
+  document.getElementById('present').addEventListener('click', enterPresentationMode);
+  document.getElementById('download-html').addEventListener('click', downloadHtmlSnapshot);
+
+  // keyboard navigation
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'ArrowRight') showSlide(current+1);
+    if(e.key === 'ArrowLeft') showSlide(current-1);
+    if(e.key === 'p' || e.key === 'P') enterPresentationMode();
+    if(e.key === '/' ){ e.preventDefault(); notesEl.focus(); }
+  });
+
+  // Presentation mode (simple full-screen)
+  function enterPresentationMode(){
+    const elem = document.documentElement;
+    if(!document.fullscreenElement){
+      elem.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  }
+
+  // allow user to upload images if they prefer (drag & drop could be added)
+  document.getElementById('upload').addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg';
+    input.multiple = true;
+    input.onchange = (ev) => {
+      const files = Array.from(ev.target.files).sort((a,b)=>a.name.localeCompare(b.name, undefined, {numeric:true}));
+      if(!files.length) return;
+      // convert to temporary object URLs (order preserved by name sorting)
+      slides = files.map(f => URL.createObjectURL(f));
+      // try to set notes length to files length
+      while(defaultNotes.length < slides.length) defaultNotes.push('');
+      buildUI();
+    };
+    input.click();
+  });
+
+  // Download a snapshot of this HTML with images inlined (very small implementation)
+  function downloadHtmlSnapshot(){
+    const title = 'slide-deck.html';
+    const wrapper = document.documentElement.cloneNode(true);
+    // Remove scripts from clone
+    [...wrapper.querySelectorAll('script')].forEach(s => s.remove());
+    const doc = '<!doctype html>\\n' + wrapper.outerHTML;
+    const blob = new Blob([doc], {type:'text/html'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = title;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // Initialize UI
+  buildUI();
+
+  // Fallback: if images 404, user will either upload or change expectedSlides
+  slideImg.addEventListener('error', () => {
+    statusEl.textContent = 'One or more slide image files not found. Export your slides as slide-1.png, slide-2.png, … and place them beside this HTML, or use the Upload button to load images.';
+  });
+</script>
+</body>
+</html>
